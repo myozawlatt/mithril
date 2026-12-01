@@ -64,3 +64,6 @@ Client-only, offline-first PWA: the app reads and writes IndexedDB (Dexie) on th
 
 ### Checks
 Run `npx tsc --noEmit`, `npm run lint` and `npm run build` after changes. Dexie logic can be exercised in Node with `fake-indexeddb/auto` plus `tsx`, importing `lib/db.ts` and `lib/repo.ts` directly.
+
+### Git
+- Commit on `main` and push `main`. Never create a separate branch (or a worktree, which needs one) unless the user explicitly asks for it.
