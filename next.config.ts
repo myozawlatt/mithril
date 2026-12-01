@@ -56,6 +56,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: localNetworkHosts(),
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    agentUpgrade: "security",
+  },
   turbopack: {
     rules: {
       "*.css": {
