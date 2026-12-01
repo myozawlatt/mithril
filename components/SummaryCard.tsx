@@ -76,21 +76,18 @@ export default function SummaryCard({ total, budget, slices, labels, onEditBudge
         )}
       </div>
 
-      {slices.length > 0 && (
-        <>
-          <LabelBar slices={slices} total={total} labels={labels} />
-          <button
-            type="button"
-            onClick={onOpenSummary}
-            className="mt-4 -mb-1 flex h-11 w-full items-center justify-between border-t border-violet-100/80 pt-1 text-sm font-semibold text-accent-ink transition active:opacity-60"
-          >
-            Summary
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="m9 18 6-6-6-6" />
-            </svg>
-          </button>
-        </>
-      )}
+      {slices.length > 0 && <LabelBar slices={slices} total={total} labels={labels} />}
+      {/* Always shown, so the year's report opens even from a month with no expenses. */}
+      <button
+        type="button"
+        onClick={onOpenSummary}
+        className="mt-4 -mb-1 flex h-11 w-full items-center justify-between border-t border-violet-100/80 pt-1 text-sm font-semibold text-accent-ink transition active:opacity-60"
+      >
+        Summary
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
     </section>
   );
 }
