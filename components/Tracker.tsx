@@ -83,6 +83,7 @@ export default function Tracker() {
       ) : view === "summary" ? (
         <MonthsSummaryView
           month={month}
+          labels={labels?.byId}
           onPick={(m) => {
             setMonth(m);
             show("month");

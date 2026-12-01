@@ -4,8 +4,9 @@ import { labelOrFallback } from "@/lib/labels";
 
 export type Slice = { labelId: string; amount: number };
 
-const MAX_SLICES = 5;
-const OTHER = { name: "Other", color: "#cbd5e1" };
+/** How many labels get their own colour; the rest fold into `OTHER`. Shared with the year's graphs. */
+export const MAX_SLICES = 5;
+export const OTHER = { name: "Other", color: "#cbd5e1" };
 
 function percent(part: number, total: number): string {
   const p = (part / total) * 100;

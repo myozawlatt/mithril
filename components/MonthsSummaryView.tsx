@@ -1,33 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { compareToBudget, formatPct, type BudgetResult } from "@/lib/budget";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { compareToBudget } from "@/lib/budget";
+import type { Label } from "@/lib/db";
 import { currentMonth, formatCompact, formatMoney, formatNumber, monthLabel, monthShortLabel, type MonthKey } from "@/lib/format";
 import { MASK, useAmountsHidden } from "@/lib/privacy";
-import { useLabels, useMonthsSummary, useYearByLabel, type MonthSummary } from "@/lib/repo";
+import { useMonthsSummary } from "@/lib/repo";
+import { yearByLabel, yearSlots, type LabelYear, type MonthSummary } from "@/lib/report";
+import BudgetStatus, { describeBudget } from "./BudgetStatus";
 import EyeToggle from "./EyeToggle";
 import FitNumber from "./FitNumber";
 import LabelBar from "./LabelBar";
+import YearCharts, { type ChartTab } from "./YearCharts";
 
 type Props = {
   /** The month open in the tracker; the report starts on its year. */
   month: MonthKey;
+  /** Every label, for names and colours; `undefined` while loading. */
+  labels: Map<string, Label> | undefined;
   onPick: (m: MonthKey) => void;
   onBack: () => void;
 };
 
-/** One year at a glance (totals, budget, top labels), then its months. Tap a month to open it. */
-export default function MonthsSummaryView({ month, onPick, onBack }: Props) {
+/** One year at a glance (totals, budget, top labels, graphs), then its months. Tap a month to open it. */
+export default function MonthsSummaryView({ month, labels, onPick, onBack }: Props) {
   const months = useMonthsSummary();
   const hidden = useAmountsHidden();
   const [year, setYear] = useState(() => Number(month.slice(0, 4)));
+  // Kept here so the graph stays on its tab while stepping through years.
+  const [chart, setChart] = useState<ChartTab>("month");
 
   // Only years with expenses or budgets are offered, plus this year (and the one opened on).
   // (The months list fills gaps with empty months, so count only months with something in them.)
   const withData = new Set(months?.filter((m) => m.count || m.budget !== null).map((m) => Number(m.month.slice(0, 4))));
   const thisYear = Number(currentMonth().slice(0, 4));
   const years = [...new Set([...withData, thisYear, year])].sort((a, b) => a - b);
-  const yearMonths = months?.filter((m) => m.month.startsWith(`${year}-`)) ?? [];
+  // Everything about the year comes from the one months query, so the card, the graphs and the list always agree.
+  const { yearMonths, slots, byLabel } = useMemo(() => {
+    const yearMonths = months?.filter((m) => m.month.startsWith(`${year}-`)) ?? [];
+    return { yearMonths, slots: yearSlots(yearMonths), byLabel: yearByLabel(yearMonths) };
+  }, [months, year]);
 
   return (
     <>
@@ -61,7 +73,19 @@ export default function MonthsSummaryView({ month, onPick, onBack }: Props) {
             <p className="glass rounded-[28px] p-6 text-center text-sm text-muted">No expenses or budgets in {year}.</p>
           ) : (
             <div className="no-fake-bold flex flex-col gap-3">
-              <YearCard year={String(year)} months={yearMonths} hidden={hidden} />
+              <YearCard year={String(year)} months={yearMonths} byLabel={byLabel} labels={labels} hidden={hidden} />
+              {labels && byLabel.length > 0 && (
+                <YearCharts
+                  year={String(year)}
+                  slots={slots}
+                  byLabel={byLabel}
+                  labels={labels}
+                  hidden={hidden}
+                  month={month}
+                  tab={chart}
+                  onTab={setChart}
+                />
+              )}
               <h2 className="mt-2 pl-1 text-xs font-medium uppercase tracking-[0.12em] text-muted">Months in {year}</h2>
               <ul className="flex flex-col gap-3">
                 {yearMonths.map((m) => (
@@ -238,9 +262,19 @@ function StepButton({ label, dir, disabled, onClick }: { label: string; dir: "le
  * The year's report. Budget is compared only over months that had one, so a
  * month without a budget never counts as money saved.
  */
-function YearCard({ year, months, hidden }: { year: string; months: MonthSummary[]; hidden: boolean }) {
-  const byLabel = useYearByLabel(year);
-  const labels = useLabels();
+function YearCard({
+  year,
+  months,
+  byLabel,
+  labels,
+  hidden,
+}: {
+  year: string;
+  months: MonthSummary[];
+  byLabel: LabelYear[];
+  labels: Map<string, Label> | undefined;
+  hidden: boolean;
+}) {
   const amount = (n: number) => (hidden ? MASK : formatNumber(n));
 
   const spent = months.reduce((s, m) => s + m.spent, 0);
@@ -299,7 +333,7 @@ function YearCard({ year, months, hidden }: { year: string; months: MonthSummary
         )}
       </div>
 
-      {byLabel && labels && byLabel.length > 0 && <LabelBar slices={byLabel} total={spent} labels={labels.byId} />}
+      {labels && byLabel.length > 0 && <LabelBar slices={byLabel} total={spent} labels={labels} />}
 
       <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-violet-100/80 pt-3 text-sm">
         <div className="min-w-0">
@@ -332,7 +366,7 @@ function MonthRow({ summary, hidden, onPick }: { summary: MonthSummary; hidden: 
     <button
       type="button"
       onClick={() => onPick(month)}
-      aria-label={`${monthLabel(month)}: ${describe(result, spent, hidden)}. Open month.`}
+      aria-label={`${monthLabel(month)}: ${describeBudget(result, spent, hidden)}. Open month.`}
       className="glass flex w-full flex-col gap-3 rounded-3xl p-4 text-left transition active:scale-[0.99]"
     >
       <span className="flex w-full items-center justify-between gap-3">
@@ -374,36 +408,7 @@ function MonthRow({ summary, hidden, onPick }: { summary: MonthSummary; hidden: 
         </span>
       )}
 
-      <Status result={result} inProgress={inProgress} hidden={hidden} />
+      <BudgetStatus result={result} inProgress={inProgress} hidden={hidden} />
     </button>
   );
-}
-
-/** Status colour always rides with an arrow and words, never colour alone. */
-function Status({ result, inProgress, hidden }: { result: BudgetResult; inProgress: boolean; hidden: boolean }) {
-  if (result.kind === "none") return <span className="text-sm text-muted">No budget set</span>;
-  if (result.kind === "even") return <span className="text-sm font-semibold text-ink">Exactly on budget</span>;
-
-  const over = result.kind === "over";
-  return (
-    <span
-      className={`flex w-full items-baseline justify-between gap-2 text-sm font-semibold ${
-        over ? "text-rose-800" : "text-emerald-800"
-      }`}
-    >
-      <span>
-        {over ? "▲ Over" : "▼ Under"} by {hidden ? `MMK ${MASK}` : formatMoney(result.amount)}
-        {inProgress && !over && <span className="font-medium text-muted"> so far</span>}
-      </span>
-      <span className="tabular-nums">{formatPct(result.pct)}</span>
-    </span>
-  );
-}
-
-function describe(result: BudgetResult, spent: number, hidden: boolean): string {
-  const spentText = hidden ? "spent amount hidden" : `spent ${formatMoney(spent)}`;
-  if (result.kind === "none") return `${spentText}, no budget`;
-  if (result.kind === "even") return `${spentText}, exactly on budget`;
-  const gap = hidden ? "" : ` by ${formatMoney(result.amount)}`;
-  return `${spentText}, ${result.kind} budget${gap} (${formatPct(result.pct)})`;
 }

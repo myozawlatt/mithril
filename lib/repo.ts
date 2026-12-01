@@ -9,6 +9,7 @@ import { blindIndex, isPadded, open, seal, uuid, type Box } from "./crypto";
 import { db, UNOWNED, type Expense, type ExpenseRow, type Label, type LabelRow, type Pref } from "./db";
 import { currentMonth, monthOf, shiftMonth, type MonthKey } from "./format";
 import { cleanLabelName, labelColorAt, labelKey } from "./labels";
+import { NO_RESULTS, summariseSearch, type MonthSummary, type SearchResult } from "./report";
 import { keysFor } from "./vault";
 
 /**
@@ -216,14 +217,16 @@ const SEARCH_LIMIT = 300;
 
 /**
  * Search every month by note, label name, or amount digits ("5000" or "5,000").
- * Returns [] for an empty query, `undefined` while loading. Notes and names are
- * sealed, so matching happens after opening the user's rows.
+ * The matches come grouped by month; the counts and sums cover every match,
+ * the rows only the newest `SEARCH_LIMIT` or so. Nothing for an empty query,
+ * `undefined` while loading. Notes and names are sealed, so matching happens
+ * after opening the user's rows.
  */
-export function useSearch(query: string): Expense[] | undefined {
+export function useSearch(query: string): SearchResult | undefined {
   const userId = useUser().id;
   return useLiveQuery(async () => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
+    if (!q) return NO_RESULTS;
     const digits = q.replace(/[,\s]/g, "");
     const byAmount = /^\d+$/.test(digits);
     const [labelRows, rows] = await Promise.all([
@@ -233,15 +236,15 @@ export function useSearch(query: string): Expense[] | undefined {
     const labels = await openAll(labelRows, openLabel);
     const labelIds = new Set(labels.filter((l) => l.key.includes(q)).map((l) => l.id));
     const expenses = await openAll(rows, openExpense);
-    return expenses
+    const matches = expenses
       .filter(
         (e) =>
           e.note.toLowerCase().includes(q) ||
           labelIds.has(e.labelId) ||
           (byAmount && String(e.amount).includes(digits)),
       )
-      .sort(newestFirst)
-      .slice(0, SEARCH_LIMIT);
+      .sort(newestFirst);
+    return summariseSearch(matches, SEARCH_LIMIT);
   }, [userId, query]);
 }
 
@@ -394,13 +397,7 @@ export function useHasExpenses(): boolean | undefined {
   return useLiveQuery(async () => !!(await userExpenses(userId).first()), [userId]);
 }
 
-export type MonthSummary = {
-  month: MonthKey;
-  spent: number;
-  count: number;
-  /** Sum of the month's budget lines; null when it has none. */
-  budget: number | null;
-};
+export type { MonthSummary };
 
 const BUDGET_PREFIX = "budget:";
 const monthBudgetKey = (month: MonthKey) => `${BUDGET_PREFIX}${month}`;
@@ -430,12 +427,13 @@ export function useMonthsSummary(): MonthSummary[] | undefined {
         .toArray(),
     ]);
 
-    const totals = new Map<MonthKey, { spent: number; count: number }>();
+    const totals = new Map<MonthKey, { spent: number; count: number; labels: Map<string, number> }>();
     for (const e of await openAll(rows, openExpense)) {
       const m = monthOf(e.date);
-      const t = totals.get(m) ?? { spent: 0, count: 0 };
+      const t = totals.get(m) ?? { spent: 0, count: 0, labels: new Map<string, number>() };
       t.spent += e.amount;
       t.count += 1;
+      t.labels.set(e.labelId, (t.labels.get(e.labelId) ?? 0) + e.amount);
       totals.set(m, t);
     }
 
@@ -446,29 +444,17 @@ export function useMonthsSummary(): MonthSummary[] | undefined {
     const keys = [...totals.keys(), ...budgets.keys(), currentMonth()].sort();
     const result: MonthSummary[] = [];
     for (let m = keys[keys.length - 1]; m >= keys[0]; m = shiftMonth(m, -1)) {
+      const t = totals.get(m);
       result.push({
         month: m,
-        ...(totals.get(m) ?? { spent: 0, count: 0 }),
+        spent: t?.spent ?? 0,
+        count: t?.count ?? 0,
         budget: budgets.get(m) ?? null,
+        byLabel: [...(t?.labels ?? [])].map(([labelId, amount]) => ({ labelId, amount })).sort((a, b) => b.amount - a.amount),
       });
     }
     return result;
   }, [userId]);
-}
-
-/** A year's spending per label, biggest first. `year` is "YYYY"; `undefined` while loading. */
-export function useYearByLabel(year: string): { labelId: string; amount: number }[] | undefined {
-  const userId = useUser().id;
-  return useLiveQuery(async () => {
-    const rows = await db.expenses
-      .where("[userId+date]")
-      .between([userId, `${year}-01-01`], [userId, `${year}-12-31`], true, true)
-      .filter((e) => !e.deletedAt)
-      .toArray();
-    const byLabel = new Map<string, number>();
-    for (const e of await openAll(rows, openExpense)) byLabel.set(e.labelId, (byLabel.get(e.labelId) ?? 0) + e.amount);
-    return [...byLabel].map(([labelId, amount]) => ({ labelId, amount })).sort((a, b) => b.amount - a.amount);
-  }, [userId, year]);
 }
 
 /** A month's budget lines; `[]` when it has none. Months never inherit from each other. */
