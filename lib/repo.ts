@@ -182,7 +182,8 @@ export async function restoreExpense(id: string): Promise<void> {
   const userId = currentUserId();
   await db.transaction("rw", db.expenses, db.labels, async () => {
     const expense = await ownExpense(userId, id).first();
-    if (!expense) return;
+    // Already live (restored from the bin, then Undo tapped): nothing to stamp.
+    if (!expense?.deletedAt) return;
     await ownExpense(userId, id).modify((e) => {
       delete e.deletedAt;
       e.updatedAt = clock.stamp(e.updatedAt);
@@ -211,6 +212,28 @@ export function useMonthExpenses(month: MonthKey): Expense[] | undefined {
       .toArray();
     return (await openAll(rows, openExpense)).sort(newestFirst);
   }, [userId, month]);
+}
+
+/** How long the bin shows a deleted expense. Older ones stay, as tombstones, but out of sight. */
+export const RECENTLY_DELETED_DAYS = 30;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * The user's expenses deleted in the last `RECENTLY_DELETED_DAYS`, most recently
+ * deleted first, for the bin. `undefined` while loading.
+ */
+export function useRecentlyDeleted(): Expense[] | undefined {
+  const userId = useUser().id;
+  return useLiveQuery(async () => {
+    // `deletedAt` is stamped with the clock, so the cutoff is too.
+    const cutoff = clock.now() - RECENTLY_DELETED_DAYS * DAY_MS;
+    const rows = await db.expenses
+      .where("userId")
+      .equals(userId)
+      .filter((e) => (e.deletedAt ?? 0) >= cutoff)
+      .toArray();
+    return (await openAll(rows, openExpense)).sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0));
+  }, [userId]);
 }
 
 const SEARCH_LIMIT = 300;

@@ -89,6 +89,8 @@ Vault   { userId, kind: "password" | "pin", salt, iterations, iv, wrapped, faile
 
 **Account → Labels** lists every label with how many expenses use it. Renaming a label renames it on every expense. Renaming it to the name of another label offers to merge them: its expenses move to that label, and it's deleted. A label can be deleted only while no live expense uses it. A delete is soft (`deletedAt`), and the row keeps its key, so the name stays unique. Typing a deleted label's name again, or undoing the delete of one of its expenses, brings it back.
 
+**Account → Recently deleted** (`components/DeletedSheet.tsx`) lists the expenses deleted in the last 30 days, most recently deleted first, each with Restore (`restoreExpense`, the same as Undo, so a deleted label comes back with it). Older deletes stay as tombstones but no longer show. Nothing can be deleted for good from the app.
+
 ## Sign-in
 
 Accounts live in Supabase Auth, and there's no registration: add users in the Supabase dashboard. Signing in needs a connection. After that the app opens offline too, and goes straight to the unlock screen.

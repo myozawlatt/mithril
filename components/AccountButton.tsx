@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DeletedSheet from "./DeletedSheet";
 import LabelSheet from "./LabelSheet";
 import PinSheet, { type PinSheetMode } from "./PinSheet";
 import Sheet from "./Sheet";
@@ -30,6 +31,7 @@ export default function AccountButton({ offline = false }: { offline?: boolean }
   const [open, setOpen] = useState(false);
   const [pinSheet, setPinSheet] = useState<PinSheetMode | null>(null);
   const [labelSheet, setLabelSheet] = useState(false);
+  const [deletedSheet, setDeletedSheet] = useState(false);
   const email = user.email ?? "Signed in";
   const initial = email.charAt(0).toUpperCase();
 
@@ -83,16 +85,28 @@ export default function AccountButton({ offline = false }: { offline?: boolean }
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            setLabelSheet(true);
-          }}
-          className={`${rowClass} mb-5`}
-        >
-          Labels
-        </button>
+        <div className="mb-5 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setLabelSheet(true);
+            }}
+            className={rowClass}
+          >
+            Labels
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setDeletedSheet(true);
+            }}
+            className={rowClass}
+          >
+            Recently deleted
+          </button>
+        </div>
 
         <section aria-label="Security" className="mb-5 flex flex-col gap-2">
           {hasPin ? (
@@ -160,6 +174,7 @@ export default function AccountButton({ offline = false }: { offline?: boolean }
       </Sheet>
 
       <LabelSheet open={labelSheet} onClose={() => setLabelSheet(false)} />
+      <DeletedSheet open={deletedSheet} onClose={() => setDeletedSheet(false)} />
       <PinSheet mode={pinSheet} onDone={() => setPinSheet(null)} onCancel={() => setPinSheet(null)} />
     </>
   );
